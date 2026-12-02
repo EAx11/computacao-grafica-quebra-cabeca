@@ -14,9 +14,10 @@ import { Cubo } from './game/cubo';
 import { LADO_TABULEIRO } from './game/tabuleiro';
 import { Interface, formatarTempo } from './ui';
 import { AJUSTES_PADRAO, NOMES_DAS_FACES, criarFaces, prepararFoto } from './vision/foto';
+import { ClassificadorDeGestos } from './vision/classificador';
 import { criarDetectorDeMao } from './vision/mao';
 import { carregarOpenCV, type OpenCV } from './vision/opencv';
-import { Visao } from './vision/visao';
+import { PARAMETROS_PADRAO, Visao } from './vision/visao';
 
 const PAUSA_ANTES_DE_EMBARALHAR = 1.0;
 const PAUSA_ANTES_DA_PROXIMA_FACE = 0.8;
@@ -28,12 +29,14 @@ const cena = new Cena(document.getElementById('cena') as HTMLElement);
 const controle = new Controle();
 
 let cv: OpenCV | null = null;
+const parametrosVisao = { ...PARAMETROS_PADRAO };
 const ajustesFoto = { ...AJUSTES_PADRAO };
 let origemDaFoto: HTMLCanvasElement | null = null;
-const foto = document.createElement('canvas');
-let fotosDasFaces: HTMLCanvasElement[] = [];
+const classificador = new ClassificadorDeGestos();
 let visao: Visao | null = null;
 let texturaCamera: THREE.CanvasTexture | null = null;
+const foto = document.createElement('canvas');
+let fotosDasFaces: HTMLCanvasElement[] = [];
 
 let colunas = 2;
 let cubo: Cubo | null = null;
@@ -69,13 +72,22 @@ const ui = new Interface(
     centralizar: () => {
       if (cubo) cena.olharPara(cubo.direcaoDaFace(Math.max(0, faceAtiva)));
     },
+    gravar: (gesto) => {
+      if (!visao) return;
+      visao.gravando = gesto;
+    },
     ajustarFoto: () => {
       if (!cv || !origemDaFoto) return;
       prepararFoto(cv, origemDaFoto, ajustesFoto, foto);
       criarFaces(cv, foto, ajustesFoto, fotosDasFaces);
       cubo?.atualizarFotos();
     },
+    apagarTreino: () => {
+      classificador.limpar();
+      ui.mostrarTreino(classificador.contagem);
+    },
   },
+  parametrosVisao,
   ajustesFoto,
 );
 
@@ -95,12 +107,20 @@ carregarOpenCV()
     cv = carregado;
     usarImagem(await carregarImagemDeExemplo());
     ui.mostrarLegendaDaCamera('Carregando o reconhecimento da mão…');
-    await tf.setBackend('webgl');
-    await tf.ready();
-    const detector = await criarDetectorDeMao();
-    visao = new Visao(ui.video, ui.canvasCamera, detector);
-    ui.mostrarQuadroProcessado();
-    texturaCamera = cena.mostrarCanvasEm(ui.canvasCamera, ui.lugarDaCamera);
+    return classificador.carregar().then(async () => {
+      const detector = await criarDetectorDeMao();
+      ui.mostrarTreino(classificador.contagem);
+      visao = new Visao(
+        carregado,
+        ui.video,
+        ui.canvasCamera,
+        detector,
+        classificador,
+        parametrosVisao,
+      );
+      ui.mostrarQuadroProcessado();
+      texturaCamera = cena.mostrarCanvasEm(ui.canvasCamera, ui.lugarDaCamera);
+    });
   })
   .catch((erro: unknown) => {
     console.error(erro);
@@ -147,7 +167,8 @@ function acompanharFaceDeFrente(c: Cubo): void {
   if (deFrente === faceAtiva) return;
   controle.cancelar();
   faceAtiva = deFrente;
-  controle.usarTabuleiro(c.faces[deFrente]);
+  const face = c.faces[deFrente];
+  controle.usarTabuleiro(face);
   ui.mostrarFace(fotosDasFaces[deFrente], NOMES_DAS_FACES[deFrente]);
 }
 
@@ -223,7 +244,7 @@ cena.iniciar((instante, dt) => {
   c.atualizar(agora, dt);
   controle.atualizar(agora, dt);
 
-  if (controle.ativo) ui.mostrarInstrucao(controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR);
+  if (controle.ativo) ui.mostrarInstrucao(textoDaVez());
   else if (emPartida && duracaoFinal === null && faceDaVez.completo) {
     ui.mostrarInstrucao('Face pronta! Arraste para girar o cubo até outra face.');
   }
@@ -234,10 +255,17 @@ cena.iniciar((instante, dt) => {
   cena.iluminar(controle.pontoDeInteresse(pontoDaLuz), intensidade);
 });
 
+function textoDaVez(): string {
+  return controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR;
+}
+
 function processarVisao(): void {
   if (!visao) return;
   const pacote = visao.processar();
   if (!pacote) return;
   if (texturaCamera) texturaCamera.needsUpdate = true;
+  ui.mostrarTreino(classificador.contagem);
+  ui.mostrarGesto(pacote.gesto, pacote.confianca, pacote.maoVisivel);
+  ui.mostrarTensores(tf.memory().numTensors);
   ui.mostrarLegendaDaCamera(pacote.maoVisivel ? 'Mão encontrada' : 'Mostre a mão para a câmera');
 }
