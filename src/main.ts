@@ -5,19 +5,25 @@ import { Cena } from './game/cena';
 import { Controle } from './game/controle';
 import { Cubo } from './game/cubo';
 import { LADO_TABULEIRO } from './game/tabuleiro';
+import { Interface } from './ui';
+import { AJUSTES_PADRAO, NOMES_DAS_FACES, criarFaces, prepararFoto } from './vision/foto';
+import { carregarOpenCV, type OpenCV } from './vision/opencv';
 
 const PAUSA_ANTES_DE_EMBARALHAR = 1.0;
 const PAUSA_ANTES_DA_PROXIMA_FACE = 0.8;
-const TAMANHO_FOTO = 512;
 
 const TEXTO_PEGAR = 'Clique numa peça para pegar. Arraste para girar o cubo.';
 const TEXTO_SOLTAR = 'Agora clique na casa para onde ela vai. As duas trocam de lugar.';
 
 const cena = new Cena(document.getElementById('cena') as HTMLElement);
 const controle = new Controle();
-const status = document.getElementById('status') as HTMLElement;
 
+let cv: OpenCV | null = null;
+const ajustesFoto = { ...AJUSTES_PADRAO };
+let origemDaFoto: HTMLCanvasElement | null = null;
+const foto = document.createElement('canvas');
 let fotosDasFaces: HTMLCanvasElement[] = [];
+
 const colunas = 2;
 let cubo: Cubo | null = null;
 let faceAtiva = -1;
@@ -28,31 +34,34 @@ let proximaFaceEm: number | null = null;
 let inicioDaPartida: number | null = null;
 let duracaoFinal: number | null = null;
 
-carregarImagemDeExemplo().then((imagem) => {
-  const foto = recortarQuadrado(imagem);
-  fotosDasFaces = Array.from({ length: 6 }, () => foto);
-  comecarPartida();
-});
+const ui = new Interface(
+  {
+    ajustarFoto: () => {
+      if (!cv || !origemDaFoto) return;
+      prepararFoto(cv, origemDaFoto, ajustesFoto, foto);
+      criarFaces(cv, foto, ajustesFoto, fotosDasFaces);
+      cubo?.atualizarFotos();
+    },
+  },
+  ajustesFoto,
+);
 
-// As peças precisam de uma foto quadrada: recorta o centro
-function recortarQuadrado(imagem: HTMLCanvasElement): HTMLCanvasElement {
-  const lado = Math.min(imagem.width, imagem.height);
-  const foto = document.createElement('canvas');
-  foto.width = foto.height = TAMANHO_FOTO;
-  foto
-    .getContext('2d')
-    ?.drawImage(
-      imagem,
-      (imagem.width - lado) / 2,
-      (imagem.height - lado) / 2,
-      lado,
-      lado,
-      0,
-      0,
-      TAMANHO_FOTO,
-      TAMANHO_FOTO,
-    );
-  return foto;
+carregarOpenCV()
+  .then(async (carregado) => {
+    cv = carregado;
+    usarImagem(await carregarImagemDeExemplo());
+  })
+  .catch((erro: unknown) => {
+    console.error(erro);
+    ui.mostrarInstrucao('Não foi possível carregar o OpenCV. Recarregue a página.');
+  });
+
+function usarImagem(origem: HTMLCanvasElement): void {
+  if (!cv) return;
+  origemDaFoto = origem;
+  prepararFoto(cv, origem, ajustesFoto, foto);
+  fotosDasFaces = criarFaces(cv, foto, ajustesFoto);
+  comecarPartida();
 }
 
 function comecarPartida(): void {
@@ -67,7 +76,7 @@ function comecarPartida(): void {
   liberarEm = proximaFaceEm = inicioDaPartida = duracaoFinal = null;
   embaralharEm = agora + PAUSA_ANTES_DE_EMBARALHAR;
   cena.olharPara(novo.direcaoDaFace(0));
-  status.textContent = 'Olhe bem a foto…';
+  ui.mostrarInstrucao('Olhe bem a foto…');
 }
 
 function aoMontarFace(montado: Cubo): void {
@@ -77,7 +86,7 @@ function aoMontarFace(montado: Cubo): void {
   }
   duracaoFinal = inicioDaPartida === null ? 0 : agora - inicioDaPartida;
   controle.ativo = false;
-  status.textContent = `Você montou o cubo: ${montado.movimentos} movimentos!`;
+  ui.mostrarInstrucao(`Você montou o cubo: ${montado.movimentos} movimentos!`);
 }
 
 function acompanharFaceDeFrente(c: Cubo): void {
@@ -86,6 +95,7 @@ function acompanharFaceDeFrente(c: Cubo): void {
   controle.cancelar();
   faceAtiva = deFrente;
   controle.usarTabuleiro(c.faces[deFrente]);
+  ui.mostrarFace(fotosDasFaces[deFrente], NOMES_DAS_FACES[deFrente]);
 }
 
 // Mouse: mover = cursor, clicar = pegar ou soltar, arrastar = girar o cubo
@@ -138,7 +148,7 @@ cena.iniciar((instante, dt) => {
   if (embaralharEm !== null && agora >= embaralharEm) {
     embaralharEm = null;
     liberarEm = agora + c.embaralhar(agora);
-    status.textContent = 'Embaralhando…';
+    ui.mostrarInstrucao('Embaralhando…');
   }
   if (liberarEm !== null && agora >= liberarEm) {
     liberarEm = null;
@@ -158,9 +168,9 @@ cena.iniciar((instante, dt) => {
   c.atualizar(agora, dt);
   controle.atualizar(agora, dt);
 
-  if (controle.ativo) status.textContent = controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR;
+  if (controle.ativo) ui.mostrarInstrucao(controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR);
   else if (emPartida && faceDaVez.completo) {
-    status.textContent = 'Face pronta! Arraste para girar o cubo até outra face.';
+    ui.mostrarInstrucao('Face pronta! Arraste para girar o cubo até outra face.');
   }
 
   const intensidade = controle.segurando ? 26 : controle.ativo ? 8 : 0;
