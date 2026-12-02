@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LADO_TABULEIRO, MARGEM } from './tabuleiro';
 
-const LADO_TABULEIRO = 4;
-const MARGEM = 0.12;
 const MEIO_CUBO = LADO_TABULEIRO / 2 + MARGEM;
 const LADO_FACE = LADO_TABULEIRO + 2 * MARGEM;
 const FOLGA_ALTURA = 1.9;
