@@ -1,3 +1,4 @@
+import * as tf from '@tensorflow/tfjs';
 import * as THREE from 'three';
 import './style.css';
 import {
@@ -13,7 +14,9 @@ import { Cubo } from './game/cubo';
 import { LADO_TABULEIRO } from './game/tabuleiro';
 import { Interface, formatarTempo } from './ui';
 import { AJUSTES_PADRAO, NOMES_DAS_FACES, criarFaces, prepararFoto } from './vision/foto';
+import { criarDetectorDeMao } from './vision/mao';
 import { carregarOpenCV, type OpenCV } from './vision/opencv';
+import { Visao } from './vision/visao';
 
 const PAUSA_ANTES_DE_EMBARALHAR = 1.0;
 const PAUSA_ANTES_DA_PROXIMA_FACE = 0.8;
@@ -29,6 +32,8 @@ const ajustesFoto = { ...AJUSTES_PADRAO };
 let origemDaFoto: HTMLCanvasElement | null = null;
 const foto = document.createElement('canvas');
 let fotosDasFaces: HTMLCanvasElement[] = [];
+let visao: Visao | null = null;
+let texturaCamera: THREE.CanvasTexture | null = null;
 
 let colunas = 2;
 let cubo: Cubo | null = null;
@@ -89,10 +94,17 @@ carregarOpenCV()
   .then(async (carregado) => {
     cv = carregado;
     usarImagem(await carregarImagemDeExemplo());
+    ui.mostrarLegendaDaCamera('Carregando o reconhecimento da mão…');
+    await tf.setBackend('webgl');
+    await tf.ready();
+    const detector = await criarDetectorDeMao();
+    visao = new Visao(ui.video, ui.canvasCamera, detector);
+    ui.mostrarQuadroProcessado();
+    texturaCamera = cena.mostrarCanvasEm(ui.canvasCamera, ui.lugarDaCamera);
   })
   .catch((erro: unknown) => {
     console.error(erro);
-    ui.mostrarInstrucao('Não foi possível carregar o OpenCV. Recarregue a página.');
+    ui.mostrarInstrucao('Não foi possível carregar a visão. Recarregue a página.');
   });
 
 function usarImagem(origem: HTMLCanvasElement): void {
@@ -184,6 +196,7 @@ const pontoDaLuz = new THREE.Vector3();
 cena.iniciar((instante, dt) => {
   agora = instante;
   ui.stats.update();
+  processarVisao();
   const c = cubo;
   if (!c) return;
 
@@ -220,3 +233,11 @@ cena.iniciar((instante, dt) => {
   const intensidade = controle.segurando ? 26 : controle.ativo ? 8 : 0;
   cena.iluminar(controle.pontoDeInteresse(pontoDaLuz), intensidade);
 });
+
+function processarVisao(): void {
+  if (!visao) return;
+  const pacote = visao.processar();
+  if (!pacote) return;
+  if (texturaCamera) texturaCamera.needsUpdate = true;
+  ui.mostrarLegendaDaCamera(pacote.maoVisivel ? 'Mão encontrada' : 'Mostre a mão para a câmera');
+}

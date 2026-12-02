@@ -17,6 +17,8 @@ const PECAS_POR_FACE = { '4 peças': 2, '9 peças': 3, '16 peças': 4 };
 export class Interface {
   readonly stats = new Stats();
   readonly video = elemento('webcam') as HTMLVideoElement;
+  readonly canvasCamera = elemento('canvas-camera') as HTMLCanvasElement;
+  readonly lugarDaCamera = elemento('lugar-da-camera');
   private readonly status = elemento('status');
   private readonly placar = elemento('placar');
   private readonly legendaCamera = elemento('legenda-camera');
@@ -83,6 +85,11 @@ export class Interface {
 
   mostrarLegendaDaCamera(texto: string): void {
     if (this.legendaCamera.textContent !== texto) this.legendaCamera.textContent = texto;
+  }
+
+  mostrarQuadroProcessado(): void {
+    this.video.hidden = true;
+    this.lugarDaCamera.hidden = false;
   }
 }
 
