@@ -1,5 +1,6 @@
 // Cursor com ímã e máquina de estados pegar/soltar, usados pelo mouse e pela mão
 import * as THREE from 'three';
+import type { Gesto } from '../contrato';
 import type { Tabuleiro } from './tabuleiro';
 
 // 0 = sem ímã, 1 = cola no centro da casa
@@ -160,4 +161,42 @@ export class Controle {
 
 function limitar(valor: number): number {
   return Math.min(1, Math.max(0, valor));
+}
+
+// A ação só acontece quando o gesto muda e o novo se repete em algumas previsões seguidas
+export class ConfirmacaoDeGesto {
+  private confirmado: Gesto | null = null;
+  private candidato: Gesto | null = null;
+  private vezes = 0;
+  private ultimaPrevisao = -1;
+
+  atualizar(
+    gesto: Gesto | null,
+    confianca: number,
+    numeroDaPrevisao: number,
+    confiancaMinima: number,
+    confirmacoes: number,
+  ): 'pegar' | 'soltar' | null {
+    if (numeroDaPrevisao === this.ultimaPrevisao) return null;
+    this.ultimaPrevisao = numeroDaPrevisao;
+
+    if (!gesto || confianca < confiancaMinima) {
+      this.candidato = null;
+      this.vezes = 0;
+      return null;
+    }
+    if (gesto === this.candidato) this.vezes++;
+    else {
+      this.candidato = gesto;
+      this.vezes = 1;
+    }
+    if (this.vezes < confirmacoes || gesto === this.confirmado) return null;
+
+    const anterior = this.confirmado;
+    this.confirmado = gesto;
+    // O primeiro gesto confirmado só define o ponto de partida
+    if (anterior === 'soltar' && gesto === 'pegar') return 'pegar';
+    if (anterior === 'pegar' && gesto === 'soltar') return 'soltar';
+    return null;
+  }
 }

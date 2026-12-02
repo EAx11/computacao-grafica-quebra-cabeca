@@ -8,6 +8,7 @@ const PESO_DO_FORMATO = 0.7;
 const ESCALA_DO_FORMATO = 2;
 
 export const MAXIMO_POR_GESTO = 60;
+const CHAVE_DO_TREINO = 'quebra-cabeca:treino:aparencia-e-formato';
 
 interface Previsao {
   gesto: Gesto;
@@ -53,6 +54,7 @@ export class ClassificadorDeGestos {
 
   limpar(): void {
     this.limparMemoria();
+    localStorage.removeItem(CHAVE_DO_TREINO);
   }
 
   private limparMemoria(): void {
@@ -64,6 +66,51 @@ export class ClassificadorDeGestos {
     this.matriz = null;
     this.contagem.pegar = 0;
     this.contagem.soltar = 0;
+  }
+
+  /** Guarda o treino no localStorage, com as aparências em base64 */
+  salvar(): void {
+    const matriz = this.matriz;
+    if (!matriz) return;
+    const [quantidade, dimensao] = matriz.shape;
+    const numeros = matriz.dataSync() as Float32Array;
+    const treino = {
+      dimensao,
+      quantidade,
+      rotulos: this.rotulos,
+      vetores: paraBase64(numeros),
+      formatos: this.formatos,
+    };
+    try {
+      localStorage.setItem(CHAVE_DO_TREINO, JSON.stringify(treino));
+    } catch (erro) {
+      console.warn('Não foi possível guardar o treino', erro);
+    }
+  }
+
+  restaurar(): void {
+    const texto = localStorage.getItem(CHAVE_DO_TREINO);
+    if (!texto) return;
+    try {
+      const treino = JSON.parse(texto) as {
+        dimensao: number;
+        quantidade: number;
+        rotulos: Gesto[];
+        vetores: string;
+        formatos: number[][];
+      };
+      const numeros = deBase64(treino.vetores);
+      if (numeros.length !== treino.dimensao * treino.quantidade) return;
+      if (treino.formatos?.length !== treino.quantidade) return;
+      this.limparMemoria();
+      this.matriz = tf.tensor2d(numeros, [treino.quantidade, treino.dimensao]);
+      this.exemplos = tf.unstack(this.matriz) as tf.Tensor1D[];
+      this.formatos = treino.formatos;
+      this.rotulos = treino.rotulos;
+      for (const gesto of this.rotulos) this.contagem[gesto]++;
+    } catch (erro) {
+      console.warn('Treino guardado inválido; ignorado', erro);
+    }
   }
 
   async prever(imagem: HTMLCanvasElement, formato: number[], k: number): Promise<Previsao | null> {
@@ -111,4 +158,21 @@ function distancia(a: number[], b: number[]): number {
   let soma = 0;
   for (let i = 0; i < a.length; i++) soma += (a[i] - b[i]) ** 2;
   return Math.sqrt(soma);
+}
+
+// Aos pedaços, para não estourar a pilha
+function paraBase64(numeros: Float32Array): string {
+  const bytes = new Uint8Array(numeros.buffer, numeros.byteOffset, numeros.byteLength);
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binario);
+}
+
+function deBase64(texto: string): Float32Array {
+  const binario = atob(texto);
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+  return new Float32Array(bytes.buffer);
 }

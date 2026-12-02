@@ -9,10 +9,10 @@ import {
   tirarFoto,
 } from './capture';
 import { Cena } from './game/cena';
-import { Controle } from './game/controle';
+import { ConfirmacaoDeGesto, Controle } from './game/controle';
 import { Cubo } from './game/cubo';
 import { LADO_TABULEIRO } from './game/tabuleiro';
-import { Interface, formatarTempo } from './ui';
+import { Interface, formatarTempo, type ModoDeControle } from './ui';
 import { AJUSTES_PADRAO, NOMES_DAS_FACES, criarFaces, prepararFoto } from './vision/foto';
 import { ClassificadorDeGestos } from './vision/classificador';
 import { criarDetectorDeMao } from './vision/mao';
@@ -24,6 +24,12 @@ const PAUSA_ANTES_DA_PROXIMA_FACE = 0.8;
 
 const TEXTO_PEGAR = 'Clique numa peça para pegar. Arraste para girar o cubo.';
 const TEXTO_SOLTAR = 'Agora clique na casa para onde ela vai. As duas trocam de lugar.';
+const TEXTO_PEGAR_MAO = 'Faça o gesto de pegar sobre uma peça.';
+const TEXTO_SOLTAR_MAO = 'Leve a peça até a casa e faça o gesto de soltar.';
+const TEXTO_TREINAR =
+  'Grave os gestos de pegar e de soltar em "Treinar modelo" (uns 5 segundos cada) para jogar com a mão.';
+// A palma quase nunca chega à beirada da imagem: a faixa de 15% a 85% vira a face inteira
+const MARGEM_DA_MAO = 0.15;
 
 const cena = new Cena(document.getElementById('cena') as HTMLElement);
 const controle = new Controle();
@@ -35,6 +41,8 @@ let origemDaFoto: HTMLCanvasElement | null = null;
 const classificador = new ClassificadorDeGestos();
 let visao: Visao | null = null;
 let texturaCamera: THREE.CanvasTexture | null = null;
+let modoControle: ModoDeControle = 'mouse';
+const confirmacao = new ConfirmacaoDeGesto();
 const foto = document.createElement('canvas');
 let fotosDasFaces: HTMLCanvasElement[] = [];
 
@@ -50,6 +58,12 @@ let duracaoFinal: number | null = null;
 
 const ui = new Interface(
   {
+    mudarControle: (modo) => {
+      controle.cancelar();
+      modoControle = modo;
+      // Média das últimas 6 posições da mão
+      controle.janelaSuavizacao = modo === 'mao' ? 6 : 1;
+    },
     ligarCamera: () => ligarCamera(),
     tirarFoto: () => {
       const quadro = tirarFoto(ui.video);
@@ -74,6 +88,7 @@ const ui = new Interface(
     },
     gravar: (gesto) => {
       if (!visao) return;
+      if (gesto === null && visao.gravando !== null) classificador.salvar();
       visao.gravando = gesto;
     },
     ajustarFoto: () => {
@@ -109,6 +124,7 @@ carregarOpenCV()
     ui.mostrarLegendaDaCamera('Carregando o reconhecimento da mão…');
     return classificador.carregar().then(async () => {
       const detector = await criarDetectorDeMao();
+      classificador.restaurar();
       ui.mostrarTreino(classificador.contagem);
       visao = new Visao(
         carregado,
@@ -181,7 +197,7 @@ let inicioDoClique: { x: number; y: number } | null = null;
 const canvas = cena.renderer.domElement;
 
 canvas.addEventListener('pointermove', (evento) => {
-  if (!cubo || faceAtiva < 0) return;
+  if (!cubo || faceAtiva < 0 || modoControle === 'mao') return;
   const face = cubo.faces[faceAtiva];
   const local = cena.pontoSobPonteiro(
     evento.clientX,
@@ -205,7 +221,9 @@ canvas.addEventListener('pointerup', (evento) => {
   if (evento.button !== 0 || !inicioDoClique) return;
   const andou = Math.hypot(evento.clientX - inicioDoClique.x, evento.clientY - inicioDoClique.y);
   inicioDoClique = null;
-  if (andou <= TOLERANCIA_DO_CLIQUE && mouseSobreFace) controle.alternar();
+  if (andou <= TOLERANCIA_DO_CLIQUE && mouseSobreFace && modoControle === 'mouse') {
+    controle.alternar();
+  }
 });
 
 window.addEventListener('keydown', (evento) => {
@@ -256,7 +274,9 @@ cena.iniciar((instante, dt) => {
 });
 
 function textoDaVez(): string {
-  return controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR;
+  if (modoControle === 'mouse') return controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR;
+  if (!classificador.treinado) return TEXTO_TREINAR;
+  return controle.segurando ? TEXTO_SOLTAR_MAO : TEXTO_PEGAR_MAO;
 }
 
 function processarVisao(): void {
@@ -268,4 +288,20 @@ function processarVisao(): void {
   ui.mostrarGesto(pacote.gesto, pacote.confianca, pacote.maoVisivel);
   ui.mostrarTensores(tf.memory().numTensors);
   ui.mostrarLegendaDaCamera(pacote.maoVisivel ? 'Mão encontrada' : 'Mostre a mão para a câmera');
+
+  const p = parametrosVisao;
+  const acao = confirmacao.atualizar(
+    pacote.gesto,
+    pacote.confianca,
+    pacote.numeroDaPrevisao,
+    p.confiancaMinima,
+    p.confirmacoes,
+  );
+  if (modoControle !== 'mao') return;
+  if (pacote.maoVisivel) {
+    const ajustar = (t: number): number => (t - MARGEM_DA_MAO) / (1 - 2 * MARGEM_DA_MAO);
+    controle.moverCursor(ajustar(pacote.cursor.x), ajustar(pacote.cursor.y));
+  }
+  if (acao === 'pegar') controle.pegar();
+  else if (acao === 'soltar') controle.soltar();
 }

@@ -4,7 +4,10 @@ import type { Gesto, ParametrosVisao } from './contrato';
 import { MAXIMO_POR_GESTO } from './vision/classificador';
 import type { AjustesFoto } from './vision/foto';
 
+export type ModoDeControle = 'mouse' | 'mao';
+
 interface AcoesDaInterface {
+  mudarControle(modo: ModoDeControle): void;
   ligarCamera(): void;
   tirarFoto(): void;
   importarFoto(arquivo: File): void;
@@ -50,6 +53,7 @@ export class Interface {
 
     const painel = new GUI({ title: 'Opções' });
     const opcoes = {
+      controle: 'mouse' as ModoDeControle,
       ligarCamera: () => acoes.ligarCamera(),
       tirarFoto: () => acoes.tirarFoto(),
       importarFoto: () => entrada.click(),
@@ -60,6 +64,10 @@ export class Interface {
       gravarSoltar: () => {},
       apagarTreino: () => acoes.apagarTreino(),
     };
+    painel
+      .add(opcoes, 'controle', { Mouse: 'mouse', Mão: 'mao' })
+      .name('Controle')
+      .onChange((modo: ModoDeControle) => acoes.mudarControle(modo));
     painel.add(opcoes, 'ligarCamera').name('Ligar câmera');
     painel.add(opcoes, 'tirarFoto').name('Tirar foto');
     painel.add(opcoes, 'importarFoto').name('Importar foto');
