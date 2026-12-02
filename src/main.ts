@@ -3,25 +3,39 @@ import './style.css';
 import { carregarImagemDeExemplo } from './capture';
 import { Cena } from './game/cena';
 import { Controle } from './game/controle';
-import { LADO_TABULEIRO, Tabuleiro } from './game/tabuleiro';
+import { Cubo } from './game/cubo';
+import { LADO_TABULEIRO } from './game/tabuleiro';
 
 const PAUSA_ANTES_DE_EMBARALHAR = 1.0;
+const PAUSA_ANTES_DA_PROXIMA_FACE = 0.8;
 const TAMANHO_FOTO = 512;
 
-const TEXTO_PEGAR = 'Clique numa peça para pegar. Arraste para girar a cena.';
+const TEXTO_PEGAR = 'Clique numa peça para pegar. Arraste para girar o cubo.';
 const TEXTO_SOLTAR = 'Agora clique na casa para onde ela vai. As duas trocam de lugar.';
 
 const cena = new Cena(document.getElementById('cena') as HTMLElement);
 const controle = new Controle();
 const status = document.getElementById('status') as HTMLElement;
 
-let tabuleiro: Tabuleiro | null = null;
+let fotosDasFaces: HTMLCanvasElement[] = [];
+const colunas = 2;
+let cubo: Cubo | null = null;
+let faceAtiva = -1;
 let agora = 0;
 let embaralharEm: number | null = null;
 let liberarEm: number | null = null;
+let proximaFaceEm: number | null = null;
+let inicioDaPartida: number | null = null;
+let duracaoFinal: number | null = null;
 
 carregarImagemDeExemplo().then((imagem) => {
-  // Recorte quadrado do centro; as peças precisam de uma foto quadrada
+  const foto = recortarQuadrado(imagem);
+  fotosDasFaces = Array.from({ length: 6 }, () => foto);
+  comecarPartida();
+});
+
+// As peças precisam de uma foto quadrada: recorta o centro
+function recortarQuadrado(imagem: HTMLCanvasElement): HTMLCanvasElement {
   const lado = Math.min(imagem.width, imagem.height);
   const foto = document.createElement('canvas');
   foto.width = foto.height = TAMANHO_FOTO;
@@ -38,20 +52,43 @@ carregarImagemDeExemplo().then((imagem) => {
       TAMANHO_FOTO,
       TAMANHO_FOTO,
     );
+  return foto;
+}
 
-  const novo = new Tabuleiro(2, foto, cena.anisotropia);
-  novo.aoResolver = () => {
-    controle.ativo = false;
-    status.textContent = `Você montou a face: ${novo.movimentos} movimentos!`;
-  };
+function comecarPartida(): void {
+  if (fotosDasFaces.length === 0) return;
+  cubo?.liberar();
+  const novo = new Cubo(colunas, fotosDasFaces, cena.anisotropia);
+  novo.faces.forEach((face) => (face.aoResolver = () => aoMontarFace(novo)));
   cena.cena.add(novo.grupo);
-  controle.usarTabuleiro(novo);
-  tabuleiro = novo;
+  cubo = novo;
+  faceAtiva = -1;
+  controle.ativo = false;
+  liberarEm = proximaFaceEm = inicioDaPartida = duracaoFinal = null;
   embaralharEm = agora + PAUSA_ANTES_DE_EMBARALHAR;
+  cena.olharPara(novo.direcaoDaFace(0));
   status.textContent = 'Olhe bem a foto…';
-});
+}
 
-// Mouse: mover = cursor, clicar = pegar ou soltar, arrastar = girar a cena
+function aoMontarFace(montado: Cubo): void {
+  if (montado.facesCompletas < montado.faces.length) {
+    proximaFaceEm = agora + PAUSA_ANTES_DA_PROXIMA_FACE;
+    return;
+  }
+  duracaoFinal = inicioDaPartida === null ? 0 : agora - inicioDaPartida;
+  controle.ativo = false;
+  status.textContent = `Você montou o cubo: ${montado.movimentos} movimentos!`;
+}
+
+function acompanharFaceDeFrente(c: Cubo): void {
+  const deFrente = c.faceDeFrente(cena.camera);
+  if (deFrente === faceAtiva) return;
+  controle.cancelar();
+  faceAtiva = deFrente;
+  controle.usarTabuleiro(c.faces[deFrente]);
+}
+
+// Mouse: mover = cursor, clicar = pegar ou soltar, arrastar = girar o cubo
 const MARGEM_DO_CLIQUE = 0.08;
 // Pixels que o mouse pode andar com o botão apertado e ainda contar como clique
 const TOLERANCIA_DO_CLIQUE = 6;
@@ -60,12 +97,13 @@ let inicioDoClique: { x: number; y: number } | null = null;
 const canvas = cena.renderer.domElement;
 
 canvas.addEventListener('pointermove', (evento) => {
-  if (!tabuleiro) return;
+  if (!cubo || faceAtiva < 0) return;
+  const face = cubo.faces[faceAtiva];
   const local = cena.pontoSobPonteiro(
     evento.clientX,
     evento.clientY,
-    tabuleiro.grupo,
-    tabuleiro.centroDaCasa(0).z,
+    face.grupo,
+    face.centroDaCasa(0).z,
   );
   if (!local) return;
   const u = local.x / LADO_TABULEIRO + 0.5;
@@ -94,23 +132,36 @@ const pontoDaLuz = new THREE.Vector3();
 
 cena.iniciar((instante, dt) => {
   agora = instante;
-  const t = tabuleiro;
-  if (!t) return;
+  const c = cubo;
+  if (!c) return;
 
   if (embaralharEm !== null && agora >= embaralharEm) {
     embaralharEm = null;
-    liberarEm = agora + t.embaralhar(agora);
+    liberarEm = agora + c.embaralhar(agora);
     status.textContent = 'Embaralhando…';
   }
   if (liberarEm !== null && agora >= liberarEm) {
     liberarEm = null;
-    controle.ativo = true;
+    inicioDaPartida = agora;
   }
-  if (t.completo) controle.ativo = false;
+  if (proximaFaceEm !== null && agora >= proximaFaceEm) {
+    proximaFaceEm = null;
+    const proxima = c.proximaFaceIncompleta(Math.max(0, faceAtiva));
+    if (proxima !== null) cena.olharPara(c.direcaoDaFace(proxima));
+  }
 
-  t.atualizar(agora, dt);
+  acompanharFaceDeFrente(c);
+  const emPartida = inicioDaPartida !== null && duracaoFinal === null;
+  const faceDaVez = c.faces[faceAtiva];
+  controle.ativo = emPartida && !faceDaVez.completo;
+
+  c.atualizar(agora, dt);
   controle.atualizar(agora, dt);
+
   if (controle.ativo) status.textContent = controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR;
+  else if (emPartida && faceDaVez.completo) {
+    status.textContent = 'Face pronta! Arraste para girar o cubo até outra face.';
+  }
 
   const intensidade = controle.segurando ? 26 : controle.ativo ? 8 : 0;
   cena.iluminar(controle.pontoDeInteresse(pontoDaLuz), intensidade);
