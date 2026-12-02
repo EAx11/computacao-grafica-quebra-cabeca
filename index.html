@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quebra-cabeça com gestos</title>
+  </head>
+  <body>
+    <div id="cena"></div>
+
+    <div id="status">Carregando…</div>
+    <div id="placar"></div>
+
+    <div id="painel-video">
+      <figure>
+        <video id="webcam" autoplay playsinline muted></video>
+        <div id="lugar-da-camera" hidden></div>
+        <figcaption id="legenda-camera">Câmera</figcaption>
+      </figure>
+      <figure>
+        <div id="foto-da-face"></div>
+        <figcaption id="legenda-face">Foto da face</figcaption>
+      </figure>
+    </div>
+
+    <canvas id="canvas-camera" hidden></canvas>
+    <input id="entrada-arquivo" type="file" accept="image/*" hidden />
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
