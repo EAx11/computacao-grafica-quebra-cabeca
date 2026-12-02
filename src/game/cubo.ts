@@ -84,8 +84,9 @@ export class Cubo {
     return Math.max(...this.faces.map((face) => face.embaralhar(agora)));
   }
 
+  // Cada peça desenha um clone da foto, e o clone precisa do próprio needsUpdate
   atualizarFotos(): void {
-    for (const face of this.faces) face.fotoBase.needsUpdate = true;
+    for (const face of this.faces) for (const peca of face.pecas) peca.atualizarFoto();
   }
 
   atualizar(agora: number, dt: number): void {

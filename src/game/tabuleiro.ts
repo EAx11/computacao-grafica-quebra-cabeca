@@ -21,7 +21,7 @@ export class Tabuleiro {
   movimentos = 0;
   aoResolver: (() => void) | null = null;
 
-  readonly fotoBase: THREE.CanvasTexture;
+  private readonly fotoBase: THREE.CanvasTexture;
   private readonly destaque: THREE.Mesh;
   private readonly materialDestaque: THREE.MeshBasicMaterial;
   private readonly descartaveis: { dispose(): void }[] = [];

@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import './style.css';
-import { carregarImagemDeExemplo } from './capture';
+import {
+  carregarArquivoDeImagem,
+  carregarImagemDeExemplo,
+  explicarErroDaCamera,
+  iniciarWebcam,
+  tirarFoto,
+} from './capture';
 import { Cena } from './game/cena';
 import { Controle } from './game/controle';
 import { Cubo } from './game/cubo';
 import { LADO_TABULEIRO } from './game/tabuleiro';
-import { Interface } from './ui';
+import { Interface, formatarTempo } from './ui';
 import { AJUSTES_PADRAO, NOMES_DAS_FACES, criarFaces, prepararFoto } from './vision/foto';
 import { carregarOpenCV, type OpenCV } from './vision/opencv';
 
@@ -24,7 +30,7 @@ let origemDaFoto: HTMLCanvasElement | null = null;
 const foto = document.createElement('canvas');
 let fotosDasFaces: HTMLCanvasElement[] = [];
 
-const colunas = 2;
+let colunas = 2;
 let cubo: Cubo | null = null;
 let faceAtiva = -1;
 let agora = 0;
@@ -36,6 +42,28 @@ let duracaoFinal: number | null = null;
 
 const ui = new Interface(
   {
+    ligarCamera: () => ligarCamera(),
+    tirarFoto: () => {
+      const quadro = tirarFoto(ui.video);
+      if (quadro) usarImagem(quadro);
+      else ui.mostrarInstrucao('A câmera ainda não está pronta. Tente de novo em instantes.');
+    },
+    importarFoto: (arquivo) => {
+      carregarArquivoDeImagem(arquivo)
+        .then(usarImagem)
+        .catch((erro: unknown) => {
+          console.error(erro);
+          ui.mostrarInstrucao('Não deu para abrir essa imagem. Tente outra.');
+        });
+    },
+    mudarPecas: (n) => {
+      colunas = n;
+      comecarPartida();
+    },
+    embaralhar: () => comecarPartida(),
+    centralizar: () => {
+      if (cubo) cena.olharPara(cubo.direcaoDaFace(Math.max(0, faceAtiva)));
+    },
     ajustarFoto: () => {
       if (!cv || !origemDaFoto) return;
       prepararFoto(cv, origemDaFoto, ajustesFoto, foto);
@@ -45,6 +73,17 @@ const ui = new Interface(
   },
   ajustesFoto,
 );
+
+function ligarCamera(): void {
+  ui.mostrarLegendaDaCamera('Ligando a câmera…');
+  iniciarWebcam(ui.video)
+    .then(() => ui.mostrarLegendaDaCamera('Câmera'))
+    .catch((erro: unknown) => {
+      console.warn(erro);
+      ui.mostrarLegendaDaCamera(explicarErroDaCamera(erro));
+    });
+}
+ligarCamera();
 
 carregarOpenCV()
   .then(async (carregado) => {
@@ -86,7 +125,9 @@ function aoMontarFace(montado: Cubo): void {
   }
   duracaoFinal = inicioDaPartida === null ? 0 : agora - inicioDaPartida;
   controle.ativo = false;
-  ui.mostrarInstrucao(`Você montou o cubo: ${montado.movimentos} movimentos!`);
+  ui.mostrarInstrucao(
+    `Você montou o cubo: ${montado.movimentos} movimentos em ${formatarTempo(duracaoFinal)}!`,
+  );
 }
 
 function acompanharFaceDeFrente(c: Cubo): void {
@@ -142,6 +183,7 @@ const pontoDaLuz = new THREE.Vector3();
 
 cena.iniciar((instante, dt) => {
   agora = instante;
+  ui.stats.update();
   const c = cubo;
   if (!c) return;
 
@@ -169,9 +211,11 @@ cena.iniciar((instante, dt) => {
   controle.atualizar(agora, dt);
 
   if (controle.ativo) ui.mostrarInstrucao(controle.segurando ? TEXTO_SOLTAR : TEXTO_PEGAR);
-  else if (emPartida && faceDaVez.completo) {
+  else if (emPartida && duracaoFinal === null && faceDaVez.completo) {
     ui.mostrarInstrucao('Face pronta! Arraste para girar o cubo até outra face.');
   }
+  const segundos = duracaoFinal ?? (inicioDaPartida === null ? 0 : agora - inicioDaPartida);
+  ui.mostrarPlacar(c.movimentos, segundos, c.facesCompletas);
 
   const intensidade = controle.segurando ? 26 : controle.ativo ? 8 : 0;
   cena.iluminar(controle.pontoDeInteresse(pontoDaLuz), intensidade);

@@ -88,6 +88,10 @@ export class Peca {
     this.brilho = 1;
   }
 
+  atualizarFoto(): void {
+    this.textura.needsUpdate = true;
+  }
+
   atualizar(agora: number, dt: number): void {
     if (this.trajeto) {
       const t = this.trajeto.duracao > 0 ? (agora - this.trajeto.inicio) / this.trajeto.duracao : 1;
