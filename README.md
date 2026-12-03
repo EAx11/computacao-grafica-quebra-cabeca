@@ -4,6 +4,8 @@ Projeto da N2 de Processamento Digital de Imagens e Computação Gráfica (PUC G
 
 Um cubo 3D com um quebra-cabeça em cada face, montado com a mão diante da webcam. O jogador tira uma foto (ou importa uma imagem), o OpenCV.js cria seis versões dela, uma por face do cubo, e cada face é cortada em peças embaralhadas. Com a mão, o jogador move um cursor sobre a face, faz o gesto de pegar sobre uma peça e o gesto de soltar sobre outra casa, e as duas peças trocam de lugar. O cubo é girado com o mouse, e ao terminar uma face a câmera vai sozinha para a próxima. Tudo roda no navegador, sem servidor.
 
+**Jogar online:** https://eax11.github.io/computacao-grafica-quebra-cabeca/ (permitir o uso da câmera).
+
 ![Cubo com a face original de frente](docs/capturas/1-cubo-de-frente.png)
 
 ## Integrantes
@@ -123,7 +125,7 @@ src/
 
 ## Publicação
 
-O repositório tem um workflow (`.github/workflows/deploy.yml`) que, a cada push na branch `main`, roda `npm ci` e `npm run build` e publica a pasta `dist` no GitHub Pages. Para ativar: em Settings, Pages, escolher "GitHub Actions" como fonte. O `vite.config.ts` usa `base: './'`, então o build funciona com qualquer nome de repositório. O GitHub Pages usa HTTPS, o que permite a webcam.
+O repositório tem um workflow (`.github/workflows/deploy.yml`) que, a cada push na branch `main`, roda `npm ci` e `npm run build` e publica a pasta `dist` no GitHub Pages, em https://eax11.github.io/computacao-grafica-quebra-cabeca/. Para ativar num fork: em Settings, Pages, escolher "GitHub Actions" como fonte. O `vite.config.ts` usa `base: './'`, então o build funciona com qualquer nome de repositório. O GitHub Pages usa HTTPS, o que permite a webcam.
 
 ## Uso de IA
 
