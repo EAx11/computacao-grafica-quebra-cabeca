@@ -151,6 +151,10 @@ export class Visao {
       this.ultimo = { gesto: null, confianca: 0 };
     }
   }
+
+  liberar(): void {
+    this.preparo.liberar();
+  }
 }
 
 function criarContexto(largura: number, altura: number): CanvasRenderingContext2D {

@@ -55,4 +55,9 @@ export class PreparoDoRecorte {
     cv.cvtColor(this.rgb, this.saida, cv.COLOR_RGB2RGBA);
     cv.imshow(destino, this.saida);
   }
+
+  liberar(): void {
+    for (const mat of [this.entrada, this.suave, this.rgb, this.hsv, this.saida]) mat.delete();
+    this.canais.delete();
+  }
 }

@@ -305,3 +305,8 @@ function processarVisao(): void {
   if (acao === 'pegar') controle.pegar();
   else if (acao === 'soltar') controle.soltar();
 }
+
+// Ao sair da página de vez (fora do cache de voltar), apaga os cv.Mat fixos do recorte
+window.addEventListener('pagehide', (evento) => {
+  if (!evento.persisted) visao?.liberar();
+});
